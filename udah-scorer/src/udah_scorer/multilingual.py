@@ -20,8 +20,12 @@ from typing import List, Tuple
 
 from . import trajectory_v3_ultra as core
 
-ABBREVIATIONS = {"dr", "mr", "mrs", "ms", "prof", "st", "vs", "etc", "e.g", "i.e", "no", "fig",
+ABBREVIATIONS = {"dr", "mr", "mrs", "ms", "prof", "st", "vs", "etc", "e.g", "i.e", "fig",
                  "т.е", "т.д", "г", "гг", "др", "проф", "ул"}
+# These are usually followed by a lowercase word when they are inside a sentence
+# ("the U.S. economy", "at 5 p.m. on Friday", "Acme Inc. announced"). When the next
+# word starts with a capital letter they end the sentence ("He moved to the U.S. The...").
+SOFT_ABBREVIATIONS = {"u.s", "u.k", "e.u", "u.n", "a.m", "p.m", "jr", "sr", "inc", "ltd", "corp"}
 _END_RE = re.compile(r"([.!?\u2026])(\s+)(?=\S)")
 _LETTERS = "A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF"
 WORD_ANY_RE = re.compile(r"[%s][%s\-]{2,}" % (_LETTERS, _LETTERS))
@@ -37,8 +41,15 @@ def presplit(text: str) -> str:
     def repl(m: re.Match) -> str:
         before = text[:m.start(1)]
         word = re.findall(r"[\w.]+$", before)
-        if m.group(1) == "." and word and word[0].lower().rstrip(".") in ABBREVIATIONS:
-            return m.group(0)
+        if m.group(1) == "." and word:
+            w = word[0].lower().rstrip(".")
+            nxt = text[m.end():].lstrip()[:1]
+            if w in ABBREVIATIONS:
+                return m.group(0)
+            if w in SOFT_ABBREVIATIONS and not nxt.isupper():
+                return m.group(0)
+            if w == "no" and nxt.isdigit():
+                return m.group(0)  # "No. 5" is a number, not the end of a sentence
         return m.group(1) + "\n"
     return _END_RE.sub(repl, text)
 

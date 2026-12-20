@@ -7,6 +7,7 @@ trajectory_v3_ultra.py — 逐轮 / 超细粒度 U/D/A/H 轨迹审计（纯标�
 ================================================================================
 U（Unity / 概念一致性）
     从当前评分文本中抽取关键词（英文词 + 中文 2~4 字 n-gram，去停用词，取前 N 个）。
+    关键词匹配大小写不敏感（英文统一按 lower() 比较，句首/专有名词同样计入）。
     对每个关键词，取出包含它的所有句子，计算句子字符 3-gram 向量的两两余弦相似度，
     求均值；只出现一次的关键词按 1.0 计；U = 所有关键词得分的均值。
 D（Development / 概念位置分布）
@@ -17,7 +18,7 @@ A（Adversarial / 对抗性与矛盾压力）
     A = 0.6 * 含对抗标记的句子占比
         + 0.4 * min(1.0, 命中的互斥短语对数 * 0.3)
     对抗标记示例：但是 / 然而 / 不过 / 需要注意的是 / 另一方面 / however / although。
-    互斥短语对为可配置的种子规则（见 CONTRADICTION_RULES）。
+    互斥短语对为可配置的种子规则（见 CONTRADICTION_RULES），匹配大小写不敏感。
 H（Harmony / 和谐度）
     H = λu * U + λd * D - λa * A，默认 λu = λd = 0.4，λa = 0.2。
 
@@ -226,9 +227,11 @@ def compute_u(text: str, terms: Optional[Sequence[str]] = None) -> float:
     if terms is None:
         terms = extract_terms(text)
     sentences = split_sentences(text)
+    lowered_sentences = [sentence.lower() for sentence in sentences]
     scores: List[float] = []
     for term in terms:
-        indices = [i for i, sentence in enumerate(sentences) if term in sentence]
+        needle = term.lower()
+        indices = [i for i, sentence in enumerate(lowered_sentences) if needle in sentence]
         if len(indices) < 2:
             scores.append(1.0)
             continue
@@ -247,12 +250,15 @@ def compute_d(text: str, terms: Optional[Sequence[str]] = None) -> float:
         terms = extract_terms(text)
     if not text:
         return 0.0
+    lowered_text = text.lower()
     positions = [
-        text.find(term) for term in terms if term and text.find(term) >= 0
+        lowered_text.find(term.lower())
+        for term in terms
+        if term and lowered_text.find(term.lower()) >= 0
     ]
     if len(positions) <= 1:
         return 0.0
-    normalized = [position / len(text) for position in positions]
+    normalized = [position / len(lowered_text) for position in positions]
     return min(1.0, pstdev(normalized) * 2.5)
 
 
@@ -265,9 +271,10 @@ def compute_a(text: str) -> float:
         if any(_marker_in(sentence, marker) for marker in ADVERSARIAL_MARKERS)
     )
     marker_density = marker_hits / len(sentences)
+    lowered_text = text.lower()
     rule_hits = sum(
         1 for first, second in CONTRADICTION_RULES
-        if first in text and second in text
+        if first.lower() in lowered_text and second.lower() in lowered_text
     )
     rule_score = min(1.0, rule_hits * 0.3)
     return min(1.0, 0.6 * marker_density + 0.4 * rule_score)

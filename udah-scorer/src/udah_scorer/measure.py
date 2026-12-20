@@ -46,7 +46,8 @@ def measure_text(text: str, top_terms: int = core.DEFAULT_TOP_TERMS,
     stage = {"n_sentences": len(sentences), "n_terms": len(terms),
              "supported_letter_share": round(supported, 4), "extended": extended}
 
-    repeated = [t for t in terms if sum(1 for s in sentences if t in s) >= 2]
+    lowered_sentences = [s.lower() for s in sentences]
+    repeated = [t for t in terms if sum(1 for s in lowered_sentences if t.lower() in s) >= 2]
     u_core = core.compute_u(text, terms)
     if not terms or not repeated:
         u = _dim(None, "failed", core_value=u_core, terms_in_two_sentences=0, **stage)
@@ -57,7 +58,8 @@ def measure_text(text: str, top_terms: int = core.DEFAULT_TOP_TERMS,
                  terms_in_two_sentences=len(repeated), default_share=round(1 - share, 4),
                  u_measured_terms_only=round(measured_only, 4), **stage)
 
-    positions = sum(1 for t in terms if t and text.find(t) >= 0)
+    lowered_text = text.lower()
+    positions = sum(1 for t in terms if t and lowered_text.find(t.lower()) >= 0)
     d_core = core.compute_d(text, terms)
     d = (_dim(None, "failed", core_value=d_core, positions=positions, **stage) if positions <= 1
          else _dim(d_core, "high", positions=positions, **stage))
