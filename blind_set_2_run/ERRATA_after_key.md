@@ -68,10 +68,10 @@ These were engine/wrapper bugs, not frozen-script bugs:
   package root; `validity.check_text` takes `extended=True`.
 
 **This is a rule change, not a cosmetic fix.** The 842-segment review in
-`DanceNitra/traceai-udah-scorer-poc` `examples/pr12_review` (commit `83f1d151`) found:
-U changed in 547 segments, D in 696, A in 0, baseline verdict in 45, shared-terms verdict
-in 1. Text without Latin letters keeps its scores; Chinese text containing Latin letters
-can change (D changed in 253 of 290 Global Voices Chinese segments), and English scores
+`DanceNitra/traceai-udah-scorer-poc` `examples/pr12_review` found for follow-up commit
+`a9fd4c1` (`engine_compare_a9fd4c1.json`): U changed in 545 segments, D in 696, A in 0,
+baseline verdict in 45, shared-terms verdict in 0. Text without Latin letters keeps its scores;
+Chinese text containing Latin letters can change (D changed in 253 of 290 Global Voices Chinese segments), and English scores
 change substantially (median U 0.74 → 0.56 on Global Voices English). Version 0.2.2
 therefore needs its own freeze and new text; it is not merged here and 0.2.1 stays on
 PyPI.
