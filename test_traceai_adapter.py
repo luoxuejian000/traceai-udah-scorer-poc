@@ -13,7 +13,7 @@ import traceai_adapter as T
 import trajectory_v3_ultra as E
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENGINE_SHA256 = "37a2c0318679136a"  # first 16 hex of trajectory_v3_ultra.py at commit 89ccf4c0fc8b
+ENGINE_SHA256 = "fcc82a6dc7ed22ff"  # first 16 hex of trajectory_v3_ultra.py at commit 8016e489938d (0.2.2)
 
 
 def m(role, text):

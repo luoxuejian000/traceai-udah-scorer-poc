@@ -42,6 +42,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from . import validity
 from . import trajectory_v3_ultra as engine  # the scoring core, byte-identical to the repository root copy
+from .measure import measure_text
 
 INPUT_KEYS = ("gen_ai.input.messages", "llm.input_messages")
 OUTPUT_KEYS = ("gen_ai.output.messages", "llm.output_messages")
@@ -219,21 +220,34 @@ def build_sessions(spans: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]
     return sessions
 
 
-def _validity(turn: Any) -> Dict[str, Any]:
-    v = validity.check_text(engine._turn_scored_text(turn, len(turn.assistant)))
+def _validity(turn: Any, extended: bool = False) -> Dict[str, Any]:
+    v = validity.check_text(engine._turn_scored_text(turn, len(turn.assistant)), extended=extended)
     return {"valid": int(v["valid"]), "invalid_reasons": ";".join(v["reasons"])}
 
 
 def score_sessions(sessions: Dict[str, List[Dict[str, Any]]], top_terms: int = engine.DEFAULT_TOP_TERMS,
-                   char_step: int = engine.DEFAULT_CHAR_STEP) -> List[Dict[str, Any]]:
-    """Hand every session to the engine as one Case and keep the engine's per-turn rows."""
+                   char_step: int = engine.DEFAULT_CHAR_STEP, extended: bool = False) -> List[Dict[str, Any]]:
+    """Hand every session to the engine as one Case and keep the engine's per-turn rows.
+
+    With extended=True each turn is scored by measure_text(extended=True): English/Cyrillic
+    sentences are pre-split and more scripts are read. Without it the core path is unchanged.
+    """
     rows = []
     for sid, turns in sessions.items():
         case = engine.Case(case_id=sid, name=sid, group="", raw_id=sid, source_path="traceai")
         case.turns = [engine.Turn(index=0, user="\n".join(m["content"] for m in t["users"]).strip(),
                                   assistant="\n".join(m["content"] for m in t["outputs"]).strip()) for t in turns]
         engine.finalize_case(case)
-        scored = [r for kind, r in engine.iter_case_rows(case, char_step=char_step, top_terms=top_terms) if kind == "turn"]
+        if extended:
+            scored = []
+            for t_turn in case.turns:
+                m = measure_text(engine._turn_scored_text(t_turn, len(t_turn.assistant)),
+                                 top_terms=top_terms, extended=True)
+                u, d, a = (m[k]["value"] for k in "UDA")
+                h = engine.compute_h(u, d, a) if None not in (u, d, a) else None
+                scored.append({"U": u, "D": d, "A": a, "H": h})
+        else:
+            scored = [r for kind, r in engine.iter_case_rows(case, char_step=char_step, top_terms=top_terms) if kind == "turn"]
         # The engine skips a turn only when its (user, assistant) pair repeats an earlier one in the case;
         # outputs are already unique here, so there is one engine row per turn, in order.
         for i, (t, r, t_turn) in enumerate(zip(turns, scored, case.turns), 1):
@@ -248,7 +262,7 @@ def score_sessions(sessions: Dict[str, List[Dict[str, Any]]], top_terms: int = e
                          "gen_ai.usage.output_tokens": u.get("output_tokens", ""),
                          "gen_ai.usage.total_tokens": "" if total is None else total,
                          "U": r["U"], "D": r["D"], "A": r["A"], "H": r["H"],
-                         **_validity(t_turn)})
+                         **_validity(t_turn, extended=extended)})
     return rows
 
 
@@ -257,10 +271,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("trace", help="traceAI export: OTLP JSON, JSON list of spans, or JSONL")
     ap.add_argument("--out", default="turn_scores.csv", help="CSV with one row per scored turn")
     ap.add_argument("--top-terms", type=int, default=engine.DEFAULT_TOP_TERMS)
+    ap.add_argument("--extended", action="store_true",
+                    help="use measure_text(extended=True): pre-split English/Cyrillic sentences and read more scripts")
     args = ap.parse_args(argv)
     with open(args.trace, encoding="utf-8") as f:
         sessions = build_sessions(load_spans(f.read()))
-    rows = score_sessions(sessions, top_terms=args.top_terms)
+    rows = score_sessions(sessions, top_terms=args.top_terms, extended=args.extended)
     with open(args.out, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNS)
         w.writeheader()

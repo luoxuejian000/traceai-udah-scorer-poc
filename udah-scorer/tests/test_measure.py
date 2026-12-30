@@ -48,6 +48,23 @@ class Measurement(unittest.TestCase):
         self.assertEqual(core.extract_terms(RU), [])
         self.assertEqual(core.compute_u(RU), 1.0)
 
+    def test_capitalised_terms_are_matched(self):
+        t = ("Egypt is a country in Africa. Egypt has a long history. "
+             "Egypt attracts many tourists every year.")
+        m = measure_text(t, extended=True)
+        self.assertEqual(m["U"]["provenance"]["n_sentences"], 3)
+        self.assertIsNotNone(m["U"]["value"])
+        self.assertNotEqual(m["U"]["confidence"], "failed")
+        self.assertGreater(m["U"]["provenance"]["terms_in_two_sentences"], 0)
+        self.assertLess(core.compute_u("Alpha beta gamma\nAlpha beta gamma\nAlpha delta", ["alpha"]), 1.0)
+
+    def test_contradiction_phrase_is_case_insensitive(self):
+        self.assertEqual(
+            core.compute_a("The original card is returned. Store credit is offered."),
+            core.compute_a("The original card is returned. store credit is offered."),
+        )
+        self.assertGreater(core.compute_a("The original card is returned. Store credit is offered."), 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

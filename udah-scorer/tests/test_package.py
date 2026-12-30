@@ -98,6 +98,10 @@ class ScoresAreUnchanged(unittest.TestCase):
         t = "Rayleigh scattering: shorter wavelengths scatter more in the atmosphere."
         self.assertEqual(P.score_text(t), core.score_text(t))
 
+    def test_measure_text_exported_at_root(self):
+        self.assertTrue(callable(P.measure_text))
+        self.assertEqual(P.measure_text("Museums preserve history. Museums educate the public.", extended=True)["U"]["provenance"]["n_sentences"], 2)
+
 
 class EachTurnOnce(unittest.TestCase):
     def test_history_is_scored_once(self):
@@ -140,9 +144,15 @@ class DefaultsAreFlagged(unittest.TestCase):
         self.assertFalse(v["valid"])
         self.assertIn("no_terms", v["reasons"])
         self.assertIn("unsupported_script", v["reasons"])
+        self.assertTrue(V.check_text(RU, extended=True)["valid"])
 
     def test_english_is_valid(self):
         v = V.check_text(EN)
+        self.assertTrue(v["valid"], v)
+
+    def test_english_paragraph_valid_extended(self):
+        v = V.check_text("Museums preserve history. Museums educate the public. Museums attract visitors.",
+                         extended=True)
         self.assertTrue(v["valid"], v)
 
     def test_single_term_flags_d(self):
@@ -185,6 +195,30 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         with open(o, encoding="utf-8-sig") as f:
             self.assertEqual(next(csv.reader(f)), T.COLUMNS)
+
+    def test_text_extended_flag(self):
+        text = "The museum opens at nine. The museum closes at five. The museum is closed on Monday."
+        out = udah("text", "--extended", text)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        d = json.loads(out.stdout)
+        self.assertTrue(d["valid"], d)
+        self.assertIsNotNone(d["U"])
+        self.assertNotEqual(d["U"], 1.0)
+
+    def test_traceai_extended_flag(self):
+        d = tempfile.mkdtemp()
+        src = os.path.join(d, "trace.json")
+        s = span("s", 1, [m("user", "Q")],
+                 [m("assistant", "Museums preserve history. Museums educate the public. Museums attract visitors.")])
+        with open(src, "w", encoding="utf-8") as f:
+            json.dump([s], f)
+        o = os.path.join(d, "o.csv")
+        out = udah("traceai", "--extended", src, "--out", o)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        with open(o, encoding="utf-8-sig") as f:
+            row = next(csv.DictReader(f))
+        self.assertEqual(row["valid"], "1")
+        self.assertNotEqual(float(row["U"]), 1.0)
 
     def test_unknown_command(self):
         self.assertEqual(udah("nope").returncode, 2)

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence
 
+from . import multilingual
 from . import trajectory_v3_ultra as core
 
 SUPPORTED_SHARE_MIN = 0.5
@@ -35,23 +36,30 @@ def _letter_shares(text: str) -> Dict[str, int]:
 
 
 def check_text(text: str, top_terms: int = core.DEFAULT_TOP_TERMS,
-               terms: Optional[Sequence[str]] = None) -> Dict[str, object]:
+               terms: Optional[Sequence[str]] = None, extended: bool = False) -> Dict[str, object]:
     """Validity of the U and D the core gives for this text. valid is False when any reason applies."""
+    if extended:
+        text, ext_terms = multilingual.prepare(text, top_terms)
+        if terms is None:
+            terms = ext_terms
     if terms is None:
         terms = core.extract_terms(text, top_terms)
     reasons: List[str] = []
     letters = _letter_shares(text)
     total = sum(letters.values())
     supported = (letters["latin"] + letters["cjk"]) / total if total else 1.0
+    if extended:
+        supported = multilingual.extended_letter_share(text)
     if total and supported < SUPPORTED_SHARE_MIN:
         reasons.append("unsupported_script")
+    folded_text = text.lower()
     if not terms:
         reasons.append("no_terms")
     else:
-        if sum(1 for t in terms if t and text.find(t) >= 0) <= 1:
+        if sum(1 for t in terms if t and folded_text.find(t.lower()) >= 0) <= 1:
             reasons.append("d_single_position")
-        sentences = core.split_sentences(text)
-        if not any(sum(1 for s in sentences if t in s) >= 2 for t in terms):
+        sentences = [s.lower() for s in core.split_sentences(text)]
+        if not any(sum(1 for s in sentences if t.lower() in s) >= 2 for t in terms):
             reasons.append("u_no_repeated_term")
     return {"valid": not reasons, "reasons": reasons, "n_terms": len(terms),
             "supported_letter_share": round(supported, 4)}

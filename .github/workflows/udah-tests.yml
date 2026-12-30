@@ -2,9 +2,9 @@ name: udah-scorer tests
 
 on:
   push:
-    paths: ["udah-scorer/**", "trajectory_v3_ultra.py", ".github/workflows/udah-tests.yml"]
+    paths: ["udah-scorer/**", "trajectory_v3_ultra.py", "traceai_adapter.py", "make_examples.py", "test_traceai_adapter.py", ".github/workflows/udah-tests.yml"]
   pull_request:
-    paths: ["udah-scorer/**", "trajectory_v3_ultra.py", ".github/workflows/udah-tests.yml"]
+    paths: ["udah-scorer/**", "trajectory_v3_ultra.py", "traceai_adapter.py", "make_examples.py", "test_traceai_adapter.py", ".github/workflows/udah-tests.yml"]
 
 jobs:
   test:
@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Run the repository adapter tests
+        run: python -X utf8 -m unittest test_traceai_adapter -v
       - name: Build the wheel and install it
         working-directory: udah-scorer
         run: |
